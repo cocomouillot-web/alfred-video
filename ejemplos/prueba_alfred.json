@@ -1,0 +1,11 @@
+{
+  "titulo": "Prueba Alfred",
+  "color_fondo": "#0B1F3A",
+  "voz": { "idioma": "es", "genero": "femenino" },
+  "escenas": [
+    { "id": 1, "duracion": 4, "texto": "¿Todavía hacés esto a mano?", "voz_en_off": "¿Todavía hacés esto a mano?", "animacion": "Fundido desde abajo", "color_texto": "#FFFFFF", "cta": false },
+    { "id": 2, "duracion": 4, "texto": "Automatizá tareas con n8n", "voz_en_off": "Con n8n podés automatizar tareas repetitivas en minutos.", "animacion": "Deslizamiento hacia la izquierda", "color_texto": "#F5B700", "cta": false },
+    { "id": 3, "duracion": 4, "texto": "Cubo 3D", "voz_en_off": "Así se ven las animaciones en tres dimensiones.", "animacion": "Cubo 3D", "color_texto": "#FFFFFF", "cta": false },
+    { "id": 4, "duracion": 4, "texto": "Escribinos y te contamos cómo", "voz_en_off": "Escribinos y te contamos cómo.", "animacion": "Máquina de escribir", "color_texto": "#F5B700", "cta": true }
+  ]
+}

@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alfred / Video</title>
+<style>
+  :root{--bg:#121212;--panel:#1b1b1f;--panel2:#24242a;--borde:#2e2e36;--texto:#f2f2f2;--apagado:#8e8e99;--acento:#8b5cf6;--clip:#3b3b48;--voz:#10b981;--playhead:#ef4444}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--texto);font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;display:grid;grid-template-rows:48px 1fr auto;overflow:hidden}
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{background:var(--panel2);border:1px solid var(--borde);border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+  button:hover{border-color:#44444f}
+  button.primario{background:var(--acento);border-color:var(--acento);color:#fff}
+  button.peligro{color:#fca5a5}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  input,textarea,select{background:var(--panel2);border:1px solid var(--borde);border-radius:6px;padding:6px 8px;width:100%;outline:0}
+  input:focus,textarea:focus,select:focus{border-color:var(--acento)}
+  input[type=color]{padding:2px;height:30px}
+  input[type=checkbox]{width:auto}
+  label{display:block;color:var(--apagado);font-size:11px;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.6px}
+  .chk{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;color:var(--texto);margin:8px 0}
+  .chk input{width:auto}
+
+  /* barra superior */
+  .top{display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--borde);background:var(--panel);overflow-x:auto}
+  .logo{width:26px;height:26px;flex-shrink:0;border-radius:6px;background:linear-gradient(135deg,#8b5cf6,#22d3ee);display:grid;place-items:center;font-weight:800}
+  .top .nombre{width:200px;flex-shrink:0;background:transparent;border-color:transparent;font-weight:600}
+  .top .nombre:focus{border-color:var(--borde);background:var(--panel2)}
+  .espacio{flex:1}
+  .estado{color:var(--apagado);white-space:nowrap}
+  .grupo{display:flex;gap:4px;flex-shrink:0}
+
+  /* zona central */
+  .medio{display:grid;grid-template-columns:230px 1fr 280px;min-height:0}
+  .col{background:var(--panel);border-right:1px solid var(--borde);overflow:auto;padding:12px}
+  .col.der{border-right:0;border-left:1px solid var(--borde)}
+  .col h3{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--apagado);margin:4px 0 10px}
+  .clip-item{display:flex;align-items:center;gap:8px;padding:8px;border-radius:6px;background:var(--panel2);margin-bottom:6px;cursor:pointer;border:1px solid transparent}
+  .clip-item.sel{border-color:var(--acento)}
+  .clip-item .num{width:18px;color:var(--apagado)}
+  .clip-item .txt{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .clip-item .dur{color:var(--apagado);font-size:11px}
+  .vacio{color:var(--apagado);line-height:1.5}
+  .personajes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .thumb{aspect-ratio:1;border-radius:6px;background:var(--panel2) center/cover no-repeat;border:1px solid var(--borde);display:grid;place-items:center;font-size:11px;color:var(--apagado);overflow:hidden}
+
+  .centro{display:flex;flex-direction:column;min-width:0;background:#0a0a0c}
+  .visor{flex:1;display:grid;place-items:center;padding:18px;min-height:0}
+  .pantalla{height:100%;aspect-ratio:9/16;background:#000;border:1px solid var(--borde);border-radius:6px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+  .pantalla .txt{font-weight:800;font-size:22px;line-height:1.2;text-shadow:0 3px 14px #000a;transform-style:preserve-3d;perspective:800px;max-width:100%}
+  .pantalla .txt.cta{font-size:30px}
+  .pantalla .sin{color:#444}
+  .pantalla .avatar{position:absolute;left:10px;bottom:10px;width:64px;height:64px;border-radius:10px;background:#0006 center/cover no-repeat;border:1px solid #ffffff33;display:none}
+  .pantalla .subs{position:absolute;left:8%;right:8%;bottom:12%;text-align:center;font-weight:800;font-size:20px;text-shadow:0 2px 8px #000;display:none}
+
+  .escena-img{position:absolute;inset:0;background:center/cover no-repeat;transform-origin:center}
+  .escena-img.zoom{animation:camZoom var(--dur,4s) linear both}
+  .escena-img.paneo{animation:camPaneo var(--dur,4s) linear both}
+  .escena-img::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,#000b,#0000 55%)}
+  .pantalla .txt{position:relative;z-index:2}
+
+  @keyframes camZoomIn{from{transform:scale(1)}to{transform:scale(1.15)}}
+  @keyframes camZoomOut{from{transform:scale(1.15)}to{transform:scale(1)}}
+  @keyframes camPaneoIzq{from{transform:translateX(4%) scale(1.1)}to{transform:translateX(-4%) scale(1.1)}}
+  @keyframes camPaneoDer{from{transform:translateX(-4%) scale(1.1)}to{transform:translateX(4%) scale(1.1)}}
+  @keyframes camSubir{from{transform:translateY(5%) scale(1.1)}to{transform:translateY(-5%) scale(1.1)}}
+  @keyframes camBajar{from{transform:translateY(-5%) scale(1.1)}to{transform:translateY(5%) scale(1.1)}}
+  @keyframes camRotar{from{transform:rotate(-2deg) scale(1.1)}to{transform:rotate(2deg) scale(1.1)}}
+  @keyframes camTemblor{0%,100%{transform:translate(0,0) scale(1.08)}25%{transform:translate(-.6%,.4%) scale(1.08)}50%{transform:translate(.5%,-.5%) scale(1.08)}75%{transform:translate(-.3%,.6%) scale(1.08)}}
+  @keyframes camFijo{from{transform:none}to{transform:none}}
+  @keyframes camZoom{from{transform:scale(1)}to{transform:scale(1.12)}}
+  @keyframes camPaneo{from{transform:translateX(0) scale(1.08)}to{transform:translateX(-4%) scale(1.08)}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes up{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+  @keyframes left{from{opacity:0;transform:translateX(-120px)}to{opacity:1;transform:none}}
+  @keyframes zoom{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+  @keyframes cube{from{opacity:0;transform:perspective(600px) rotateX(-90deg)}to{opacity:1;transform:none}}
+  @keyframes flip{from{opacity:0;transform:perspective(600px) rotateY(90deg)}to{opacity:1;transform:none}}
+
+  .controles{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--borde);background:var(--panel)}
+  .tiempo{font-variant-numeric:tabular-nums;color:var(--apagado);min-width:120px}
+  .espacio-h{flex:1}
+
+  .props .fila{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .props .acciones{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+
+  /* línea de tiempo */
+  .linea{background:var(--panel);border-top:1px solid var(--borde);height:240px;display:grid;grid-template-rows:auto 1fr;min-height:0}
+  .linea-top{display:flex;align-items:center;gap:8px;padding:6px 14px;border-bottom:1px solid var(--borde)}
+  .linea-top .guion{display:flex;gap:8px;flex:1;align-items:center}
+  .linea-top textarea{height:30px;min-height:30px;max-height:30px;resize:none;padding:5px 8px;white-space:nowrap;overflow:hidden}
+  .tira{position:relative;overflow:auto;min-height:0}
+  .regla{height:22px;position:sticky;top:0;background:var(--panel);z-index:1;border-bottom:1px solid var(--borde);cursor:pointer}
+  .regla span{position:absolute;top:4px;color:var(--apagado);font-size:10px;transform:translateX(3px)}
+  .pistas{position:relative;padding:12px 0 8px}
+  .pista{position:relative;height:60px;margin-bottom:10px}
+  .etq{position:absolute;top:-12px;left:0;font-size:10px;color:var(--apagado);text-transform:uppercase;letter-spacing:.6px}
+  .bloque{position:absolute;top:0;height:60px;background:var(--clip);border:1px solid #4a4a58;border-radius:6px;padding:4px 6px;overflow:hidden;cursor:grab;user-select:none;font-size:12px;white-space:nowrap;text-overflow:ellipsis}
+  .bloque.sel{border-color:var(--acento);box-shadow:0 0 0 1px var(--acento) inset}
+  .bloque.cap::before{content:"CAP";position:absolute;right:4px;top:4px;font-size:9px;background:#ffffff22;padding:1px 4px;border-radius:3px}
+  .bloque .mini{position:absolute;left:0;top:0;bottom:0;width:22px;display:grid;place-items:center;font-size:11px;background:#0003}
+  .bloque .cuerpo{margin-left:24px;display:block;overflow:hidden;text-overflow:ellipsis}
+  .bloque small{display:block;color:var(--apagado);font-size:10px;margin-left:24px}
+  .bloque-voz{position:absolute;top:0;height:22px;background:#0b3d2e;border:1px solid var(--voz);border-radius:4px;font-size:10px;padding:3px 6px;color:#a7f3d0;overflow:hidden;white-space:nowrap}
+  .cabezal{position:absolute;top:0;bottom:0;width:2px;background:var(--playhead);z-index:3;pointer-events:none}
+  .cabezal::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top:8px solid var(--playhead);border-bottom:0}
+
+  /* cajón de funciones */
+  .cajon{position:fixed;top:48px;right:0;bottom:0;width:min(380px,100%);background:var(--panel);border-left:1px solid var(--borde);box-shadow:-10px 0 30px #0008;transform:translateX(105%);transition:transform .2s;z-index:10;display:flex;flex-direction:column}
+  .cajon.abierto{transform:none}
+  .cajon header{display:flex;align-items:center;justify-content:space-between;padding:14px;border-bottom:1px solid var(--borde)}
+  .cajon header h2{margin:0;font-size:15px}
+  .cajon .cuerpo-cajon{padding:14px;overflow:auto;flex:1}
+  .card{background:var(--panel2);border:1px solid var(--borde);border-radius:8px;padding:10px;margin-bottom:8px}
+  .card b{display:block;margin-bottom:4px}
+  .card .acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .muted{color:var(--apagado);font-size:12px;line-height:1.5}
+  .lista-chk{display:flex;align-items:center;gap:8px;padding:6px 0}
+  .lista-chk input{width:auto}
+  .ok{color:#86efac}.pend{color:#fca5a5}
+  .fila2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="logo">A</div>
+  <input class="nombre" id="nombreProyecto" value="Mi historia">
+  <select id="genero" onchange="E.genero=this.value;guardar()" style="width:130px"><option value="femenino">Voz femenina</option><option value="masculino">Voz masculina</option></select>
+  <div class="grupo">
+    <button onclick="abrir('plantillas')">Plantillas</button>
+    <button onclick="abrir('personajes')">Personajes</button>
+    <button onclick="abrir('fondos')">Fondos</button>
+    <button onclick="abrir('capitulos')">Capítulos</button>
+    <button onclick="abrir('buscar')">Buscar</button>
+    <button onclick="abrir('shorts')">Shorts</button>
+    <button onclick="abrir('subtitulos')">Subtítulos</button>
+    <button onclick="abrir('publicar')">Publicar</button>
+    <button onclick="abrir('calendario')">Calendario</button>
+    <button onclick="abrir('versiones')">Versiones</button>
+    <button onclick="duplicarProyecto()">Duplicar proyecto</button>
+  </div>
+  <div class="espacio"></div>
+  <span class="estado" id="estadoGlobal">Listo</span>
+  <button id="btnUnir" onclick="renderizarVideo()">Unir y renderizar</button>
+  <button id="btnExportar" class="primario" onclick="exportar()">Exportar</button>
+</div>
+
+<div class="medio">
+  <aside class="col">
+    <h3>Escenas</h3>
+    <div id="lista"></div>
+    <h3 style="margin-top:18px">Personajes</h3>
+    <div class="personajes" id="personajesMini"></div>
+  </aside>
+
+  <section class="centro">
+    <div class="visor">
+      <div class="pantalla" id="pantalla">
+        <div class="escena-img" id="escenaImg" style="display:none"></div>
+        <div class="txt sin" id="txtPantalla">Sin escena</div>
+        <div class="avatar" id="avatar"></div>
+        <div class="subs" id="subs"></div>
+      </div>
+    </div>
+    <div class="controles">
+      <button id="btnPlay" onclick="togglePlay()" disabled>▶</button>
+      <button onclick="irA(0)">⏮</button>
+      <span class="tiempo" id="tiempo">00:00.0 / 00:00.0</span>
+      <div class="espacio-h"></div>
+      <span class="estado" id="infoEscena"></span>
+    </div>
+  </section>
+
+  <aside class="col der props">
+    <h3>Propiedades</h3>
+    <p class="vacio" id="propsVacias">Seleccioná una escena en la línea de tiempo.</p>
+    <div id="propsForm" style="display:none">
+      <label>Texto en pantalla</label>
+      <textarea id="pTexto" rows="3" oninput="editar('texto',this.value)"></textarea>
+      <label>Voz en off</label>
+      <textarea id="pVoz" rows="3" oninput="editar('voz',this.value)"></textarea>
+      <div class="fila2">
+        <div><label>Duración (s)</label><input type="number" id="pDur" min="0.5" step="0.5" oninput="editar('duracion',parseFloat(this.value)||0)"></div>
+        <div><label>Color</label><input type="color" id="pColor" oninput="editar('color',this.value)"></div>
+      </div>
+      <label>Animación</label>
+      <select id="pAnim" onchange="editar('animacion',this.value)"></select>
+      <label>Personaje</label>
+      <select id="pPersonaje" onchange="editar('personaje',this.value)"></select>
+      <label>Imagen de la escena</label>
+      <div class="acc" style="margin-top:0"><button onclick="generarImagenEscena()">Generar imagen</button><button onclick="quitarImagenEscena()">Quitar</button></div>
+      <p class="muted" id="pImgAviso" style="margin:6px 0 0"></p>
+      <label>Movimiento de cámara</label>
+      <select id="pMov" onchange="editar('movimiento',this.value)"></select>
+      <label>Fondo</label>
+      <select id="pFondo" onchange="editar('fondo',this.value)"></select>
+      <label class="chk"><input type="checkbox" id="pCta" onchange="editar('cta',this.checked)"> Llamada a la acción</label>
+      <label class="chk"><input type="checkbox" id="pCap" onchange="editar('capitulo',this.checked)"> Inicio de capítulo</label>
+      <div class="acciones">
+        <button onclick="mover(-1)">↑ Subir</button>
+        <button onclick="mover(1)">↓ Bajar</button>
+        <button onclick="duplicar()">Duplicar</button>
+        <button class="peligro" onclick="borrar()">Borrar</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<section class="linea">
+  <div class="linea-top">
+    <div class="guion">
+      <textarea id="guion" placeholder="Pegá o escribí el guion. Un párrafo = una escena. Línea en blanco entre escenas."></textarea>
+      <button class="primario" onclick="generarEscenas()">Generar escenas</button>
+    </div>
+  </div>
+  <div class="tira" id="tira">
+    <div class="regla" id="regla" onclick="saltarRegla(event)"></div>
+    <div class="pistas" id="pistas"></div>
+  </div>
+</section>
+
+<div class="cajon" id="cajon">
+  <header><h2 id="cajonTitulo"></h2><button onclick="cerrar()">✕</button></header>
+  <div class="cuerpo-cajon" id="cajonCuerpo"></div>
+</div>
+
+<script>
+/* ---------- estado ---------- */
+const ANIMACIONES = ["Fundido de aparición","Fundido desde abajo","Deslizamiento hacia la izquierda","Zoom de entrada","Cubo 3D","Volteo 3D","Máquina de escribir"];
+const CLASE = {"Fundido de aparición":"fadeIn","Fundido desde abajo":"up","Deslizamiento hacia la izquierda":"left","Zoom de entrada":"zoom","Cubo 3D":"cube","Volteo 3D":"flip"};
+
+const MOVIMIENTOS = {
+  "zoom":"camZoomIn","zoom_out":"camZoomOut","paneo_izq":"camPaneoIzq","paneo_der":"camPaneoDer",
+  "subir":"camSubir","bajar":"camBajar","rotar":"camRotar","temblor":"camTemblor","fijo":"camFijo"
+};
+const MOVIMIENTOS_ES = [["zoom","Zoom lento (acercarse)"],["zoom_out","Zoom lento (alejarse)"],["paneo_izq","Paneo hacia la izquierda"],["paneo_der","Paneo hacia la derecha"],["subir","Subir (cámara sube)"],["bajar","Bajar (cámara baja)"],["rotar","Rotación suave"],["temblor","Temblor de tensión"],["fijo","Sin movimiento"]];
+const PX = 40;
+const FONDOS_BASE = [{nombre:"Negro",color:"#000000"},{nombre:"Noche",color:"#0b1020"},{nombre:"Bosque",color:"#0f2a1d"},{nombre:"Atardecer",color:"#3b1d2a"},{nombre:"Ciudad",color:"#1a1a2e"}];
+const PLANTILLAS = [
+  {nombre:"Historia clásica", pasos:["Gancho: la pregunta o la imagen que engancha","Presentación del personaje y su problema","Conflicto: lo que sale mal","Giro: lo que nadie esperaba","Cierre: qué cambió"]},
+  {nombre:"Misterio", pasos:["Gancho: algo extraño pasa","Primera pista","Segunda pista","Giro: la pista era falsa","Revelación","Cierre con pregunta abierta"]},
+  {nombre:"Short de 30 s", pasos:["Gancho en 3 segundos","Desarrollo corto","Cierre con llamada a seguir el canal"]}
+];
+
+let E = { clips:[], nombre:"Mi historia", subs:{activo:false,color:"#ffffff",tamano:20}, personajes:[], fondos:[...FONDOS_BASE.slice(1)], versiones:[], calendario:[], shorts:[], publicacion:{titulo:"",descripcion:"",etiquetas:"",portada:""} };
+let sel=-1, t=0, reproduciendo=false, ultimo=0, activoIdx=-1, dragIdx=null;
+
+const $ = id => document.getElementById(id);
+const clips = () => E.clips;
+const duracionTotal = () => clips().reduce((a,c)=>a+c.duracion,0);
+const inicioDe = i => clips().slice(0,i).reduce((a,c)=>a+c.duracion,0);
+const fmt = s => { const m=Math.floor(s/60), r=s-m*60; return String(m).padStart(2,"0")+":"+r.toFixed(1).padStart(4,"0"); };
+const fmtS = s => String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0");
+const esc = s => String(s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const id = () => Math.random().toString(36).slice(2,9);
+const palabras = c => (c.voz||"").trim().split(/\s+/).filter(Boolean).length;
+
+function nuevoClip(texto, extra={}) {
+  return {id:id(), texto, voz:texto, duracion:4, animacion:"Fundido de aparición", color:"#ffffff", cta:false, personaje:"", fondo:"", capitulo:false, imagen:"", movimiento:"zoom", ...extra};
+}
+
+/* ---------- persistencia ---------- */
+function guardar(){ localStorage.setItem("alfred_estado", JSON.stringify(E)); }
+function cargar(){
+  try { const g = JSON.parse(localStorage.getItem("alfred_estado")||"null"); if (g) E = {...E, ...g}; } catch(e){}
+  $("nombreProyecto").value = E.nombre;
+  $("genero").value = E.genero || "femenino";
+  sel = E.clips.length ? 0 : -1; t = 0;
+}
+
+/* ---------- guion y escenas ---------- */
+function generarEscenas(){
+  const texto = $("guion").value.trim();
+  if (!texto) { msg("Escribí un guion primero"); return; }
+  const parrafos = texto.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
+  E.clips = parrafos.map((p,i)=>{
+    const dur = Math.max(2, Math.round(p.split(/\s+/).length*0.45*2)/2);
+    return nuevoClip(p.length>60?p.slice(0,60)+"…":p, {voz:p, duracion:dur, animacion:ANIMACIONES[i%ANIMACIONES.length], cta:i===parrafos.length-1, capitulo:i===0});
+  });
+  sel = E.clips.length?0:-1; t=0;
+  msg(E.clips.length+" escenas generadas");
+  $("btnPlay").disabled = !E.clips.length;
+  $("btnExportar").disabled = true;
+  renderTodo();
+}
+
+function editar(campo, valor){
+  if (sel<0) return;
+  const c = clips()[sel];
+  if (campo==="color") c.color = valor;
+  else if (campo==="duracion") c.duracion = Math.max(0.5, valor);
+  else if (campo==="personaje") c.personaje = valor;
+  else c[campo] = valor;
+  renderTodo();
+}
+
+function seleccionar(i){ sel=i; t=inicioDe(i); renderTodo(); }
+function irA(s){ t=Math.min(Math.max(0,s), duracionTotal()); activoIdx=-1; renderTodo(); }
+function saltarRegla(e){ const x=e.clientX-e.currentTarget.getBoundingClientRect().left; irA(x/PX); }
+function mover(d){ const j=sel+d; if(sel<0||j<0||j>=clips().length) return; [clips()[sel],clips()[j]]=[clips()[j],clips()[sel]]; sel=j; renderTodo(); }
+function soltar(dest){ if(dragIdx===null||dragIdx===dest) return; const [c]=clips().splice(dragIdx,1); clips().splice(dest,0,c); sel=dest; dragIdx=null; renderTodo(); }
+function duplicar(){ if(sel<0) return; clips().splice(sel+1,0,{...clips()[sel], id:id()}); sel++; renderTodo(); }
+function borrar(){ if(sel<0) return; clips().splice(sel,1); sel=Math.min(sel,clips().length-1); t=Math.min(t,duracionTotal()); renderTodo(); }
+
+/* ---------- render de la interfaz ---------- */
+function renderTodo(){ guardar(); renderLista(); renderTimeline(); renderProps(); actualizarTiempo(); activoIdx=-1; actualizarPantalla(); renderMini(); estimar(); }
+
+function renderLista(){
+  $("lista").innerHTML = clips().length ? clips().map((c,i)=>`
+    <div class="clip-item ${i===sel?'sel':''}" onclick="seleccionar(${i})">
+      <span class="num">${i+1}</span><span class="txt">${esc(c.texto)}</span><span class="dur">${c.duracion.toFixed(1)}s</span>
+    </div>`).join("") : '<p class="vacio">Pegá el guion abajo y generá las escenas.</p>';
+}
+
+function renderTimeline(){
+  const total = Math.max(duracionTotal()+4, 20);
+  $("regla").style.width = (total*PX)+"px";
+  $("regla").innerHTML = Array.from({length:Math.ceil(total)+1},(_,s)=> s%2===0?`<span style="left:${s*PX}px">${fmtS(s)}</span>`:"").join("");
+  const p = $("pistas"); p.style.width = (total*PX)+"px";
+  if (!clips().length){ p.innerHTML='<p class="vacio" style="padding:20px">Sin escenas todavía.</p>'; return; }
+  let video="", voz="";
+  clips().forEach((c,i)=>{
+    const x=inicioDe(i)*PX, w=c.duracion*PX;
+    const per = E.personajes.find(q=>q.nombre===c.personaje);
+    const fondo = E.fondos.find(f=>f.nombre===c.fondo);
+    const bg = fondo ? fondo.color : "var(--clip)";
+    video += `<div class="bloque ${i===sel?'sel':''} ${c.capitulo?'cap':''}" draggable="true"
+      style="left:${x}px;width:${w}px;background:${bg}"
+      onclick="seleccionar(${i})" ondragstart="dragIdx=${i}" ondragover="event.preventDefault()" ondrop="soltar(${i})">
+      ${per?`<span class="mini">${esc(per.nombre.slice(0,1).toUpperCase())}</span>`:""}
+      <span class="cuerpo">${esc(c.texto)}</span><small>${c.duracion.toFixed(1)} s · ${esc(c.animacion)}</small></div>`;
+    if (c.voz && c.voz.trim()) voz += `<div class="bloque-voz" style="left:${x}px;width:${w}px">🔊 ${esc(c.voz)}</div>`;
+  });
+  p.innerHTML = `
+    <div class="pista" style="height:60px"><span class="etq">Video</span>${video}</div>
+    <div class="pista" style="height:22px"><span class="etq">Voz</span>${voz}</div>
+    <div class="cabezal" id="cabezal" style="left:${t*PX}px"></div>`;
+}
+
+function renderProps(){
+  const hay = sel>=0 && clips()[sel];
+  $("propsVacias").style.display = hay?"none":"block";
+  $("propsForm").style.display = hay?"block":"none";
+  if (!hay) return;
+  const c = clips()[sel];
+  $("pTexto").value=c.texto; $("pVoz").value=c.voz; $("pDur").value=c.duracion; $("pColor").value=c.color;
+  $("pCta").checked=c.cta; $("pCap").checked=c.capitulo; $("pMov").innerHTML = MOVIMIENTOS_ES.map(m=>`<option value="${m[0]}" ${m[0]===(c.movimiento||"zoom")?"selected":""}>${m[1]}</option>`).join("");
+  $("pImgAviso").textContent = c.imagen ? "Imagen lista para esta escena." : "Sin imagen todavía.";
+  $("pAnim").innerHTML = ANIMACIONES.map(a=>`<option ${a===c.animacion?'selected':''}>${a}</option>`).join("");
+  $("pPersonaje").innerHTML = `<option value="">Sin personaje</option>` + E.personajes.map(q=>`<option ${q.nombre===c.personaje?'selected':''}>${esc(q.nombre)}</option>`).join("");
+  $("pFondo").innerHTML = `<option value="">Fondo por defecto</option>` + E.fondos.map(f=>`<option ${f.nombre===c.fondo?'selected':''}>${esc(f.nombre)}</option>`).join("");
+}
+
+function renderMini(){
+  $("personajesMini").innerHTML = E.personajes.length ? E.personajes.slice(0,6).map(q=>
+    `<div class="thumb" title="${esc(q.nombre)}" style="${q.imagen?`background-image:url(${q.imagen})`:''}">${q.imagen?"":esc(q.nombre.slice(0,2))}</div>`).join("")
+    : '<p class="vacio" style="grid-column:1/-1">Sin personajes. Cargalos en "Personajes".</p>';
+}
+
+function estimar(){
+  const pal = clips().reduce((a,c)=>a+palabras(c),0);
+  const min = pal/150;
+  $("estadoGlobal").textContent = clips().length ? `${clips().length} escenas · ${pal} palabras · ~${min.toFixed(1)} min de narración` : "Listo";
+}
+
+function actualizarTiempo(){
+  $("tiempo").textContent = fmt(t)+" / "+fmt(duracionTotal());
+  const i = indiceEn(t);
+  $("infoEscena").textContent = i>=0 ? `Escena ${i+1} de ${clips().length}` : "";
+}
+function indiceEn(tt){
+  let acc=0;
+  for(let i=0;i<clips().length;i++){ if(tt<acc+clips()[i].duracion) return i; acc+=clips()[i].duracion; }
+  return clips().length?clips().length-1:-1;
+}
+
+/* ---------- vista previa ---------- */
+function actualizarPantalla(){
+  const i = indiceEn(t), el=$("txtPantalla"), pan=$("pantalla");
+  if (i<0){ el.className="txt sin"; el.textContent="Sin escena"; pan.style.background="#000"; $("avatar").style.display="none"; $("subs").style.display="none"; $("escenaImg").style.display="none"; return; }
+  const c = clips()[i];
+  if (i!==activoIdx){
+    activoIdx=i;
+    el.className = "txt"+(c.cta?" cta":"");
+    el.style.color = c.color;
+    el.style.animation = "none"; void el.offsetWidth;
+    el.style.animation = `${CLASE[c.animacion]||"fadeIn"} .6s ease both`;
+    const f = E.fondos.find(x=>x.nombre===c.fondo);
+    pan.style.background = f ? f.color : "#000";
+    const per = E.personajes.find(q=>q.nombre===c.personaje);
+    const img = $("escenaImg");
+    if (c.imagen){ img.style.display="block"; img.style.backgroundImage=`url(${c.imagen})`; img.className="escena-img"; img.style.animation="none"; void img.offsetWidth; img.style.animation=`${MOVIMIENTOS[c.movimiento]||"camZoomIn"} ${c.duracion}s linear both`; img.style.setProperty("--dur", c.duracion+"s"); } else img.style.display="none";
+    const av = $("avatar");
+    if (per && per.imagen){ av.style.display="block"; av.style.backgroundImage=`url(${per.imagen})`; } else av.style.display="none";
+  }
+  const inicio = inicioDe(i), p = Math.min(1,(t-inicio)/c.duracion);
+  el.textContent = c.animacion==="Máquina de escribir" ? c.texto.slice(0, Math.floor(p*c.texto.length)) : c.texto;
+  const subs = $("subs");
+  if (E.subs.activo && palabras(c)>0){
+    const ps = c.voz.trim().split(/\s+/);
+    subs.style.display="block"; subs.style.color=E.subs.color; subs.style.fontSize=E.subs.tamano+"px";
+    subs.textContent = ps.slice(0, Math.max(1, Math.floor(p*ps.length))).join(" ");
+  } else subs.style.display="none";
+}
+
+/* ---------- reproducción ---------- */
+function togglePlay(){
+  if(!clips().length) return;
+  if(t>=duracionTotal()) t=0;
+  reproduciendo=!reproduciendo;
+  $("btnPlay").textContent = reproduciendo?"❚❚":"▶";
+  ultimo=performance.now();
+  if(reproduciendo) requestAnimationFrame(bucle);
+}
+function bucle(now){
+  if(!reproduciendo) return;
+  t += (now-ultimo)/1000; ultimo=now;
+  if(t>=duracionTotal()){ t=duracionTotal(); reproduciendo=false; $("btnPlay").textContent="▶"; }
+  actualizarTiempo(); actualizarPantalla();
+  const cab=$("cabezal"); if(cab) cab.style.left=(t*PX)+"px";
+  if(reproduciendo) requestAnimationFrame(bucle);
+}
+
+/* ---------- unir y exportar ---------- */
+function msg(texto){ $("estadoGlobal").textContent = texto; }
+
+/* ---------- proyecto ---------- */
+function duplicarProyecto(){
+  const copia = JSON.parse(JSON.stringify(E));
+  copia.nombre = E.nombre + " (copia)";
+  copia.clips.forEach(c=>c.id=id());
+  E = copia; $("nombreProyecto").value = E.nombre; sel = E.clips.length?0:-1; t=0;
+  msg("Proyecto duplicado"); renderTodo();
+}
+
+/* ---------- cajón de funciones ---------- */
+function abrir(nombre){
+  const T = {plantillas:"Plantillas",personajes:"Personajes",fondos:"Fondos",capitulos:"Capítulos",buscar:"Buscar",shorts:"Shorts",subtitulos:"Subtítulos",publicar:"Publicar",calendario:"Calendario",versiones:"Versiones"};
+  $("cajonTitulo").textContent = T[nombre];
+  $("cajonCuerpo").innerHTML = PANELES[nombre]();
+  $("cajon").classList.add("abierto");
+}
+function cerrar(){ $("cajon").classList.remove("abierto"); }
+
+const PANELES = {
+  plantillas(){
+    return PLANTILLAS.map((p,i)=>`<div class="card"><b>${p.nombre}</b>
+      <div class="muted">${p.pasos.length} escenas: ${p.pasos.map(esc).join(" → ")}</div>
+      <div class="acc"><button class="primario" onclick="aplicarPlantilla(${i})">Aplicar (reemplaza el guion)</button></div></div>`).join("")
+      + `<p class="muted">Cada paso queda como escena con su texto de guía. Reemplazalo por tu contenido.</p>`;
+  },
+  personajes(){
+    const est = E.estiloPersonajes || "3D tipo animación";
+    return `<div class="card"><b>Crear personaje con IA (gratis)</b>
+      <label>Nombre</label><input id="pjNombre" placeholder="Ej: Lucía">
+      <label>Look (ropa, peinado, color, edad)</label>
+      <textarea id="pjLook" rows="3" placeholder="Ej: joven de 25 años, cabello castaño largo, campera verde, mochila amarilla"></textarea>
+      <label>Estilo</label>
+      <select id="pjEstilo" onchange="E.estiloPersonajes=this.value;guardar()">
+        ${["3D tipo animación","Ilustración de cuento","Dibujo animado 2D","Pintura al óleo"].map(x=>`<option ${x===est?'selected':''}>${x}</option>`).join("")}
+      </select>
+      <div class="acc"><button class="primario" onclick="generarPersonajeIA()">Generar personaje</button></div>
+      <div id="pjVista" style="margin-top:10px"></div>
+      <label>O subir una imagen propia (opcional)</label><input type="file" id="pjImg" accept="image/*" onchange="subirPropia(event)">
+      <div class="acc"><button class="primario" onclick="guardarPersonaje()">Guardar personaje</button></div>
+      <p class="muted" id="pjAviso"></p></div>`
+      + (E.personajes.map((q,i)=>`<div class="card"><div style="display:flex;gap:10px;align-items:center">${q.imagen?`<img src="${esc(q.imagen)}" style="width:52px;height:52px;border-radius:8px;object-fit:cover">`:""}<div><b style="margin:0">${esc(q.nombre)}</b><div class="muted">${esc(q.look)}</div></div></div>
+         <div class="muted">En ${clips().filter(c=>c.personaje===q.nombre).length} escenas</div>
+         <div class="acc"><button onclick="regenerarMismo(${i})">Regenerar (mismo look)</button><button class="peligro" onclick="borrarPersonaje(${i})">Borrar</button></div></div>`).join("") || '<p class="muted">Todavía no hay personajes.</p>')
+      + `<p class="muted"><b>Consistencia:</b> cada personaje guarda su semilla. Usar la misma semilla y el mismo look ayuda a que se vea igual en cada escena.</p>`;
+  },
+  fondos(){
+    return `<div class="card"><b>Nuevo fondo</b><label>Nombre</label><input id="fNombre"><label>Color</label><input type="color" id="fColor" value="#101a2e">
+      <div class="acc"><button class="primario" onclick="guardarFondo()">Guardar fondo</button></div></div>`
+      + E.fondos.map((f,i)=>`<div class="card"><div style="display:flex;align-items:center;gap:8px"><span style="width:26px;height:26px;border-radius:6px;background:${f.color};border:1px solid #fff3"></span><b style="margin:0">${esc(f.nombre)}</b></div>
+        <div class="acc"><button class="peligro" onclick="borrarFondo(${i})">Borrar</button></div></div>`).join("");
+  },
+  capitulos(){
+    const caps = clips().map((c,i)=>({c,i,t:inicioDe(i)})).filter(x=>x.c.capitulo || x.i===0);
+    if(!caps.length) return '<p class="muted">Marcá "Inicio de capítulo" en una escena para crear capítulos.</p>';
+    const texto = caps.map(x=>`${fmtS(x.t)} ${x.c.texto}`).join("\n");
+    return `<p class="muted">Marcas de tiempo para la descripción de YouTube:</p>
+      <textarea id="capTxt" rows="${Math.min(12,caps.length+1)}">${esc(texto)}</textarea>
+      <div class="acc"><button class="primario" onclick="copiar('capTxt')">Copiar</button></div>
+      ${caps.map(x=>`<div class="card" style="cursor:pointer" onclick="seleccionar(${x.i});cerrar()"><b>${fmtS(x.t)}</b> ${esc(x.c.texto)}</div>`).join("")}`;
+  },
+  buscar(){
+    return `<input id="busq" placeholder="Buscar en el guion, personaje o frase…" oninput="buscarResultados()"><div id="resBusq" style="margin-top:10px"></div>`;
+  },
+  shorts(){
+    const opts = clips().map((c,i)=>`<option value="${i}">${i+1}. ${esc(c.texto.slice(0,30))}</option>`).join("");
+    return `<div class="card"><b>Crear short desde escenas</b>
+      <label>Desde escena</label><select id="shDesde">${opts}</select>
+      <label>Hasta escena</label><select id="shHasta">${opts}</select>
+      <label>Nombre del short</label><input id="shNombre" value="Short 1">
+      <div class="acc"><button class="primario" onclick="crearShort()">Crear short</button></div></div>`
+      + (E.shorts.map((s,i)=>`<div class="card"><b>${esc(s.nombre)}</b><div class="muted">${s.clips.length} escenas · ${s.duracion.toFixed(1)} s · 9:16</div>
+         <div class="acc"><button onclick="abrirShort(${i})">Abrir en la línea</button><button class="peligro" onclick="borrarShort(${i})">Borrar</button></div></div>`).join("")||'<p class="muted">Todavía no hay shorts.</p>');
+  },
+  subtitulos(){
+    return `<label class="chk"><input type="checkbox" id="sAct" ${E.subs.activo?'checked':''} onchange="ajustarSubs()"> Mostrar subtítulos palabra por palabra</label>
+      <label>Color</label><input type="color" id="sColor" value="${E.subs.color}" oninput="ajustarSubs()">
+      <label>Tamaño (px)</label><input type="number" id="sTam" min="12" max="48" value="${E.subs.tamano}" oninput="ajustarSubs()">
+      <p class="muted">Se muestran debajo del texto en la vista previa. El render los grabará en el video.</p>`;
+  },
+  publicar(){
+    const p = E.publicacion, tieneGuion = clips().length>0, tieneVoz = clips().length && clips().every(c=>c.voz.trim());
+    const check = [[tieneGuion,"Guion con escenas"],[tieneVoz,"Voz en cada escena"],[!!p.portada,"Texto de portada"],[!!p.titulo,"Título"],[!!p.descripcion,"Descripción"],[false,"Render final (pendiente del motor)"]];
+    return `<label>Título</label><input id="pTit" value="${esc(p.titulo)}">
+      <label>Descripción</label><textarea id="pDesc" rows="4">${esc(p.descripcion)}</textarea>
+      <label>Etiquetas</label><input id="pEtq" value="${esc(p.etiquetas)}">
+      <label>Texto de portada (3 a 5 palabras)</label><input id="pPort" value="${esc(p.portada)}">
+      <div class="acc"><button class="primario" onclick="guardarPublicacion()">Guardar</button><button onclick="copiar('pDesc')">Copiar descripción</button></div>
+      <h3 style="margin-top:16px;font-size:11px">Lista para publicar</h3>
+      ${check.map(x=>`<div class="lista-chk"><span class="${x[0]?'ok':'pend'}">${x[0]?'✔':'✖'}</span> ${x[1]}</div>`).join("")}`;
+  },
+  calendario(){
+    const orden = [...E.calendario].sort((a,b)=>a.fecha.localeCompare(b.fecha));
+    return `<div class="card"><b>Nueva publicación</b>
+      <label>Fecha</label><input type="date" id="cFecha">
+      <label>Tipo</label><select id="cTipo"><option>Largo</option><option>Largo</option><option>Reel / Short</option></select>
+      <label>Proyecto</label><input id="cProy" value="${esc(E.nombre)}">
+      <div class="acc"><button class="primario" onclick="agregarCal()">Agregar</button></div></div>
+      <p class="muted">Plan: 2 videos largos y 1 reel por semana.</p>`
+      + (orden.map((x,i)=>`<div class="card"><b>${x.fecha}</b> ${esc(x.tipo)}<div class="muted">${esc(x.proyecto)}</div>
+         <div class="acc"><button class="peligro" onclick="borrarCal(${E.calendario.indexOf(x)})">Borrar</button></div></div>`).join("")||'<p class="muted">Sin publicaciones programadas.</p>');
+  },
+  versiones(){
+    return `<div class="card"><b>Guardar versión</b><label>Nombre</label><input id="vNombre" value="Versión ${E.versiones.length+1}">
+      <div class="acc"><button class="primario" onclick="guardarVersion()">Guardar ahora</button></div></div>`
+      + (E.versiones.map((v,i)=>`<div class="card"><b>${esc(v.nombre)}</b><div class="muted">${v.fecha} · ${v.clips.length} escenas</div>
+         <div class="acc"><button onclick="restaurar(${i})">Restaurar</button><button class="peligro" onclick="borrarVersion(${i})">Borrar</button></div></div>`).join("")||'<p class="muted">Todavía no hay versiones guardadas.</p>');
+  }
+};
+
+/* acciones de cada panel */
+function aplicarPlantilla(i){
+  if (clips().length && !confirm("Esto reemplaza las escenas actuales. ¿Seguir?")) return;
+  E.clips = PLANTILLAS[i].pasos.map((p,k)=>nuevoClip(p, {voz:"", duracion:4, animacion:ANIMACIONES[k%ANIMACIONES.length], capitulo:k===0, cta:k===PLANTILLAS[i].pasos.length-1}));
+  sel=0; t=0; cerrar(); renderTodo();
+}
+
+let pjBorrador = null; // {url, seed}
+
+function generarImagenEscena(){
+  if (sel<0) return;
+  const c = clips()[sel];
+  const per = E.personajes.find(q=>q.nombre===c.personaje);
+  const look = per ? per.look : "";
+  const estilo = E.estiloPersonajes || "3D tipo animación";
+  const seed = per && per.seed ? per.seed : Math.floor(Math.random()*1000000);
+  const escena = c.voz || c.texto;
+  const prompt = `${look ? look+", " : ""}${escena}, estilo ${estilo}, escena de historia, formato vertical, alta calidad`;
+  c.imagen = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=576&height=1024&seed=${seed}&nologo=true`;
+  $("pImgAviso").textContent = "Generando imagen…";
+  guardar(); renderTodo();
+}
+
+function quitarImagenEscena(){
+  if (sel<0) return;
+  clips()[sel].imagen = ""; renderTodo();
+}
+
+function construirUrl(look, estilo, seed){
+  const prompt = `${look}, estilo ${estilo}, personaje principal de una historia, cuerpo completo, fondo neutro, buena iluminación, alta calidad`;
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=512&height=512&seed=${seed}&nologo=true`;
+}
+
+function generarPersonajeIA(){
+  const look = $("pjLook").value.trim();
+  if (!look){ alert("Describí el look del personaje"); return; }
+  const seed = pjBorrador?.seed || Math.floor(Math.random()*1000000);
+  const url = construirUrl(look, $("pjEstilo").value, seed);
+  pjBorrador = {url, seed, look};
+  $("pjVista").innerHTML = `<img src="${url}" style="width:100%;border-radius:10px;border:1px solid var(--borde)" onload="$('pjAviso').textContent='Listo. Si te gusta, guardá el personaje.'" onerror="$('pjAviso').textContent='No se pudo generar. Revisá la conexión o probá de nuevo.'">
+    <p class="muted" id="pjAviso">Generando…</p>`;
+}
+
+function regenerarMismo(i){
+  const q = E.personajes[i];
+  const url = construirUrl(q.look, E.estiloPersonajes || "3D tipo animación", q.seed);
+  q.imagen = url; guardar(); abrir("personajes"); renderTodo();
+}
+
+function subirPropia(e){
+  const f = e.target.files[0]; if (!f) return;
+  reducir(f).then(d=>{ pjBorrador = {url:d, seed:null, look:$("pjLook").value.trim()}; $("pjVista").innerHTML = `<img src="${d}" style="width:100%;border-radius:10px">`; });
+}
+
+function guardarPersonaje(){
+  const nombre = $("pjNombre").value.trim();
+  if (!nombre){ alert("Poné un nombre"); return; }
+  const look = $("pjLook").value.trim();
+  if (!pjBorrador){ alert("Generá una imagen o subí una propia"); return; }
+  E.personajes.push({nombre, look, imagen: pjBorrador.url, seed: pjBorrador.seed});
+  pjBorrador = null;
+  abrir("personajes"); renderTodo();
+}
+
+function borrarPersonaje(i){ E.personajes.splice(i,1); abrir("personajes"); renderTodo(); }
+function guardarFondo(){
+  const nombre=$("fNombre").value.trim(); if(!nombre){ alert("Poné un nombre"); return; }
+  E.fondos.push({nombre, color:$("fColor").value}); abrir("fondos"); renderTodo();
+}
+function borrarFondo(i){ E.fondos.splice(i,1); abrir("fondos"); renderTodo(); }
+function buscarResultados(){
+  const q=$("busq").value.trim().toLowerCase();
+  const res = q ? clips().map((c,i)=>({c,i})).filter(x=>(x.c.texto+" "+x.c.voz+" "+x.c.personaje).toLowerCase().includes(q)) : [];
+  $("resBusq").innerHTML = res.length ? res.map(x=>`<div class="card" style="cursor:pointer" onclick="seleccionar(${x.i});cerrar()"><b>Escena ${x.i+1}</b>${esc(x.c.texto)}</div>`).join("") : (q?'<p class="muted">Sin resultados.</p>':"");
+}
+function crearShort(){
+  const d=parseInt($("shDesde").value), h=parseInt($("shHasta").value);
+  if (h<d){ alert("La escena final tiene que ser igual o posterior a la inicial"); return; }
+  const parte = clips().slice(d,h+1).map(c=>({...c,id:id()}));
+  const dur = parte.reduce((a,c)=>a+c.duracion,0);
+  E.shorts.push({nombre:$("shNombre").value||"Short", clips:parte, duracion:dur});
+  abrir("shorts"); msg("Short creado: "+dur.toFixed(1)+" s");
+}
+function abrirShort(i){
+  if (clips().length && !confirm("Esto reemplaza la línea de tiempo actual con el short. ¿Seguir?")) return;
+  E.clips = E.shorts[i].clips.map(c=>({...c,id:id()})); sel=0; t=0; cerrar(); renderTodo();
+}
+function borrarShort(i){ E.shorts.splice(i,1); abrir("shorts"); }
+function ajustarSubs(){
+  E.subs = {activo:$("sAct").checked, color:$("sColor").value, tamano:parseInt($("sTam").value)||20};
+  guardar(); actualizarPantalla();
+}
+function guardarPublicacion(){
+  E.publicacion = {titulo:$("pTit").value, descripcion:$("pDesc").value, etiquetas:$("pEtq").value, portada:$("pPort").value};
+  renderTodo(); abrir("publicar");
+}
+function agregarCal(){
+  const f=$("cFecha").value; if(!f){ alert("Elegí una fecha"); return; }
+  E.calendario.push({fecha:f, tipo:$("cTipo").value, proyecto:$("cProy").value});
+  abrir("calendario"); renderTodo();
+}
+function borrarCal(i){ E.calendario.splice(i,1); abrir("calendario"); renderTodo(); }
+function guardarVersion(){
+  E.versiones.unshift({nombre:$("vNombre").value||"Versión", fecha:new Date().toLocaleString("es"), clips:JSON.parse(JSON.stringify(clips()))});
+  E.versiones = E.versiones.slice(0,20);
+  abrir("versiones"); renderTodo();
+}
+function restaurar(i){ if(!confirm("¿Restaurar esta versión?")) return; E.clips = JSON.parse(JSON.stringify(E.versiones[i].clips)); sel=E.clips.length?0:-1; t=0; cerrar(); renderTodo(); }
+function borrarVersion(i){ E.versiones.splice(i,1); abrir("versiones"); renderTodo(); }
+function copiar(elId){
+  const el=$(elId); el.select && el.select(); navigator.clipboard ? navigator.clipboard.writeText(el.value||el.textContent) : document.execCommand("copy");
+  msg("Copiado");
+}
+
+/* reduce la imagen a miniatura para no llenar el almacenamiento */
+function reducir(archivo){
+  return new Promise(resolve=>{
+    const r=new FileReader();
+    r.onload=()=>{ const im=new Image(); im.onload=()=>{
+      const k=160/Math.max(im.width,im.height), c=document.createElement("canvas");
+      c.width=im.width*k; c.height=im.height*k; c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+      resolve(c.toDataURL("image/jpeg",.8)); }; im.src=r.result; };
+    r.readAsDataURL(archivo);
+  });
+}
+
+
+/* ---------- conexión con el servidor (render real) ---------- */
+function aGuion(){
+  return {
+    titulo: $("nombreProyecto").value || "Mi video",
+    color_fondo: "#0b1f3a",
+    voz: { idioma: "es", genero: E.genero || "femenino" },
+    escenas: E.clips.map(c=>{
+      const f = E.fondos.find(x=>x.nombre===c.fondo);
+      return {
+        id: c.id, duracion: c.duracion, texto: c.texto, voz_en_off: c.voz,
+        animacion: c.animacion, color_texto: c.color, cta: c.cta,
+        imagen: c.imagen || "", movimiento: c.movimiento || "zoom",
+        color_fondo: f ? f.color : "#000000"
+      };
+    })
+  };
+}
+
+let ultimoVideo = null;
+
+async function renderizarVideo(){
+  if (!E.clips.length){ msg("No hay escenas para renderizar"); return; }
+  msg("Validando guion…");
+  const r = await fetch("/api/render", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(aGuion())});
+  const data = await r.json();
+  if (!r.ok){ msg("Corregí: " + (data.errores||[]).join(" · ")); return; }
+  seguirRender(data.id);
+}
+
+function seguirRender(id){
+  const etiq = {en_cola:"En cola", generando_voz:"Generando voz", renderizando:"Renderizando", listo:"Listo", error:"Error"};
+  const timer = setInterval(async ()=>{
+    const j = await (await fetch("/api/jobs/"+id)).json();
+    if (j.estado === "listo" || j.estado === "error"){
+      clearInterval(timer);
+      if (j.estado === "error") msg("Error: " + j.error);
+      else { ultimoVideo = j.url; mostrarVideo(j.url); msg("Video listo" + (j.advertencias && j.advertencias.length ? " · " + j.advertencias.join(" · ") : "")); }
+    } else {
+      msg(etiq[j.estado] + (j.estado === "renderizando" ? " " + j.progreso + "%" : "…"));
+    }
+  }, 1500);
+}
+
+function mostrarVideo(url){
+  let box = $("videoBox");
+  if (!box){
+    box = document.createElement("div"); box.id = "videoBox";
+    box.style.cssText = "position:fixed;bottom:150px;right:20px;width:240px;background:#1b1b1f;border:1px solid #2e2e36;border-radius:12px;padding:8px;z-index:15";
+    document.body.appendChild(box);
+  }
+  box.innerHTML = `<video controls playsinline src="${url}" style="width:100%;border-radius:8px;background:#000"></video>
+    <a href="${url}" download style="display:block;text-align:center;margin-top:6px;color:#c4b5fd">Descargar MP4</a>`;
+}
+
+function exportar(){
+  if (!ultimoVideo){ msg("Primero tocá Unir y renderizar"); return; }
+  const a = document.createElement("a"); a.href = ultimoVideo; a.download = ($("nombreProyecto").value||"video")+".mp4"; a.click();
+}
+
+$("nombreProyecto").addEventListener("input", e=>{ E.nombre=e.target.value; guardar(); });
+cargar();
+renderTodo();
+</script>
+</body>
+</html>
